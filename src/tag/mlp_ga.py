@@ -14,10 +14,11 @@ GA_EVADER_PATH = "ga_evader.pt"
 
 
 class MLP(nn.Module):
-    def __init__(self, size: int, hidden: tuple[int, ...] = (8, 8)):
+    def __init__(self, size: int, hidden: tuple[int, ...] = (8, 8), handcrafted: bool = False):
         super().__init__()
         layers: list[nn.Module] = [nn.Flatten()]
-        in_features = size * size  # ek hi grid: walls, teammates, opponents sab ek saath
+        self.handcrafted = handcrafted
+        in_features = 13 if handcrafted else size * size  # ek hi grid: walls, teammates, opponents sab ek saath
         for h in hidden:
             layers += [nn.Linear(in_features, h), nn.ReLU()]
             in_features = h
@@ -36,6 +37,33 @@ def reduced_input(obs: np.ndarray) -> np.ndarray:
     return grid
 
 
+def handcrafted_input(obs: np.ndarray) -> np.ndarray:
+    """Extract local walls and relative agent positions."""
+    r = obs.shape[1] // 2
+    features = (
+        [
+            float(obs[WALLS, r - 1, r]),
+            float(obs[WALLS, r + 1, r]),
+            float(obs[WALLS, r, r - 1]),
+            float(obs[WALLS, r, r + 1]),
+        ]
+        if r > 0
+        else [1.0] * 4
+    )
+
+    for channel, count in [(OPPONENTS, 2), (TEAMMATES, 1)]:
+        positions = np.argwhere(obs[channel]) - r
+        positions = sorted(positions, key=lambda p: np.abs(p).sum())
+        for i in range(count):
+            if i < len(positions):
+                dr, dc = positions[i]
+                features.extend([1.0, dr / max(r, 1), dc / max(r, 1)])
+            else:
+                features.extend([0.0, 0.0, 0.0])
+
+    return np.asarray(features, dtype=np.float32)
+
+
 def legal_mask(obs: np.ndarray) -> np.ndarray:
     mask = np.zeros(len(MOVES), dtype=bool)
     mask[legal_actions(obs)] = True
@@ -47,7 +75,7 @@ def choose_move(net: MLP, obs: np.ndarray, rng: np.random.Generator) -> int:
     if not obs[OPPONENTS].any():
         return random_strategy(obs, rng)
     with torch.no_grad():
-        scores = net(torch.from_numpy(reduced_input(obs)[None]))[0]
+        scores = net(torch.from_numpy((handcrafted_input(obs) if net.handcrafted else reduced_input(obs))[None]))[0]
     scores[~torch.from_numpy(legal_mask(obs))] = float("-inf")
     return int(scores.argmax())
 
@@ -96,16 +124,17 @@ def train(
     radius: int = 3,
     seed: int = 0,
     mixed: bool = False,
+    handcrafted: bool = False,
 ) -> MLP:
     rng = np.random.default_rng(seed)
     torch.manual_seed(seed)
     size = 2 * radius + 1
-    net = MLP(size, hidden)  # one MLP "body"; we swap different weights (chromosomes) into it
+    net = MLP(size, hidden, handcrafted=handcrafted)  # one MLP "body"; we swap different weights (chromosomes) into it
     c_length = len(parameters_to_vector(net.parameters()))  # length of chromosome = number of weights
     print(f"training {'evader' if learner == EVADER else 'pursuer'}, chromosome length (number of weights): {c_length}")
 
     # 1: Generating random population: p_size MLPs, each a vector of c_length random weights
-    population = [parameters_to_vector(MLP(size, hidden).parameters()).detach() for _ in range(p_size)]
+    population = [parameters_to_vector(MLP(size, hidden, handcrafted=handcrafted).parameters()).detach() for _ in range(p_size)]
 
     # 2: Fitness of one chromosome = put its weights in the MLP and let it play `games` full games
     def fitness(chromosome: torch.Tensor, gen: int) -> float:
@@ -173,7 +202,7 @@ class GAAgent:
             checkpoint = torch.load(self.path)
             if obs.shape[1] != 2 * checkpoint["radius"] + 1:
                 raise SystemExit(f"{self.path} was trained with radius {checkpoint['radius']}, run with -r {checkpoint['radius']}")
-            self.net = MLP(obs.shape[1], tuple(checkpoint["hidden"]))
+            self.net = MLP(obs.shape[1], tuple(checkpoint["hidden"]), handcrafted=checkpoint.get("handcrafted", False))
             self.net.load_state_dict(checkpoint["state_dict"])
             self.net.eval()
         return choose_move(self.net, obs, rng)
@@ -207,6 +236,7 @@ def main() -> None:
     parser.add_argument("--hidden", type=int, nargs="+", default=[8, 8])
     parser.add_argument("-o", "--out", default=None, help="default: ga_pursuer.pt ya ga_evader.pt")
     parser.add_argument("--mixed", action="store_true")
+    parser.add_argument("--handcrafted", action="store_true")
     args = parser.parse_args()
 
     if args.role == "evader":
@@ -228,6 +258,9 @@ def main() -> None:
         max_steps=args.max_steps,
         radius=args.radius,
         mixed=args.mixed,
+        handcrafted=args.handcrafted,
     )
-    torch.save({"state_dict": net.state_dict(), "radius": args.radius, "hidden": args.hidden, "role": args.role}, out)
+    torch.save(
+        {"state_dict": net.state_dict(), "radius": args.radius, "hidden": args.hidden, "role": args.role, "handcrafted": args.handcrafted}, out
+    )
     print(f"saved {out}")
