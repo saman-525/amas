@@ -14,7 +14,7 @@ GA_EVADER_PATH = "ga_evader.pt"
 
 
 class MLP(nn.Module):
-    def __init__(self, size: int, hidden: tuple[int, ...] = (32,)):
+    def __init__(self, size: int, hidden: tuple[int, ...] = (8, 8)):
         super().__init__()
         layers: list[nn.Module] = [nn.Flatten()]
         in_features = size * size  # ek hi grid: walls, teammates, opponents sab ek saath
@@ -90,11 +90,12 @@ def train(
     mutation: float = 0.05,  # mutation %
     sigma: float = 0.1,  # noise factor
     elites: int = 2,  # copy of best MLP
-    hidden: tuple[int, ...] = (32,),
-    n_pursuers: int = 3,
+    hidden: tuple[int, ...] = (8, 8),
+    n_pursuers: int = 2,
     max_steps: int = 200,
     radius: int = 3,
     seed: int = 0,
+    mixed: bool = False,
 ) -> MLP:
     rng = np.random.default_rng(seed)
     torch.manual_seed(seed)
@@ -110,7 +111,12 @@ def train(
     def fitness(chromosome: torch.Tensor, gen: int) -> float:
         vector_to_parameters(chromosome, net.parameters())
         # every MLP of the same generation plays the SAME maps (fair), maps change every generation
-        return float(np.mean([play(net, learner, opponent_strategy, seed + gen * games + g, n_pursuers, max_steps, radius) for g in range(games)]))
+        pool = list((EVADER_STRATEGIES if learner == PURSUER else PURSUER_STRATEGIES).values()) if mixed else [opponent_strategy]
+        return float(
+            np.mean(
+                [play(net, learner, pool[(gen * games + g) % len(pool)], seed + gen * games + g, n_pursuers, max_steps, radius) for g in range(games)]
+            )
+        )
 
     def select_parent(scores, population):
         candidates = rng.choice(p_size, size=3, replace=False)
@@ -195,11 +201,12 @@ def main() -> None:
     parser.add_argument("-g", "--generations", type=int, default=100)
     parser.add_argument("-ps", "--population", type=int, default=50)
     parser.add_argument("--games", type=int, default=8)
-    parser.add_argument("-np", "--pursuers", type=int, default=3)
+    parser.add_argument("-np", "--pursuers", type=int, default=2)
     parser.add_argument("-m", "--max-steps", type=int, default=100)
     parser.add_argument("-r", "--radius", type=int, default=3)
-    parser.add_argument("--hidden", type=int, nargs="+", default=[32])
+    parser.add_argument("--hidden", type=int, nargs="+", default=[8, 8])
     parser.add_argument("-o", "--out", default=None, help="default: ga_pursuer.pt ya ga_evader.pt")
+    parser.add_argument("--mixed", action="store_true")
     args = parser.parse_args()
 
     if args.role == "evader":
@@ -220,6 +227,7 @@ def main() -> None:
         n_pursuers=args.pursuers,
         max_steps=args.max_steps,
         radius=args.radius,
+        mixed=args.mixed,
     )
     torch.save({"state_dict": net.state_dict(), "radius": args.radius, "hidden": args.hidden, "role": args.role}, out)
     print(f"saved {out}")
