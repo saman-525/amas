@@ -51,3 +51,7 @@ Weights are not in git. Download `dqn_pursuer.pt` from "universe link" into the 
 A model only works with the radius (`-r`) it was trained with.
 
 Training uses 2 pursuers by default, same as play and leaderboard.
+
+## Contributing
+
+When adding a new strategy, define it in `src/tag/strategies.py` and register it in the appropriate strategy dictionary. Make sure the strategy returns a legal move and test it before submitting a pull request.
