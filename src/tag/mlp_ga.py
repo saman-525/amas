@@ -131,12 +131,10 @@ def train(
 
         # Create the remaining children
         while len(new_population) < p_size:
-            parent1 = select_parent(scores, population)  # from the OLD population
-            parent2 = select_parent(scores, population)
+            parent = select_parent(scores, population)
 
-            # crossover: first part of weights from parent1, rest from parent2
-            point = int(rng.integers(1, c_length))
-            child = torch.cat((parent1[:point], parent2[point:]))
+            # Mutation-only evolution: copy one selected parent.
+            child = parent.clone()
 
             # mutation: add small random noise to some weights (instead of a random new move)
             mask = torch.from_numpy(rng.random(c_length) < mutation)
