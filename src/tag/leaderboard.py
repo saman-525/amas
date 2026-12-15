@@ -6,6 +6,7 @@ import numpy as np
 from tag.arena import EVADER, PURSUER
 from tag.dqn import DQNAgent, usable
 from tag.episode import evaluate
+from tag.mlp_ga import GAAgent
 from tag.strategies import EVADER_STRATEGIES, PURSUER_STRATEGIES
 
 
@@ -29,6 +30,12 @@ def main() -> None:
         pursuers["dqn"] = DQNAgent(PURSUER)
     if usable(EVADER, args.radius):
         evaders["dqn"] = DQNAgent(EVADER)
+
+    if args.radius == 3:
+        if Path("ga_pursuer_trained.pt").exists():
+            pursuers["ga-mlp"] = GAAgent("ga_pursuer_trained.pt")
+        if Path("ga_evader_trained.pt").exists():
+            evaders["ga-mlp"] = GAAgent("ga_evader_trained.pt")
 
     # same seed range for every cell (common random numbers), so cells are directly comparable
     rates = np.zeros((len(pursuers), len(evaders)))
