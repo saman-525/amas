@@ -226,8 +226,8 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("-n", "--episodes", type=int, default=2_000)
     parser.add_argument("--role", choices=ROLES, default="pursuer")
-    parser.add_argument("-e", "--evader", choices=EVADER_STRATEGIES)
-    parser.add_argument("-p", "--pursuer", choices=PURSUER_STRATEGIES)
+    parser.add_argument("-e", "--evader", choices=[*EVADER_STRATEGIES, "neuro"])
+    parser.add_argument("-p", "--pursuer", choices=[*PURSUER_STRATEGIES, "neuro"])
     parser.add_argument("-np", "--pursuers", type=int, default=2)
     parser.add_argument("-m", "--max-steps", type=int, default=200)
     parser.add_argument("-r", "--radius", type=int)
@@ -242,7 +242,8 @@ def main() -> None:
         parser.error("-e picks the opponent when training pursuers, use -p with --role evader")
     if role == EVADER and args.novelty:
         parser.error("the novelty bonus is only meant for pursuers")
-    opponent = PURSUER_STRATEGIES[args.pursuer or "greedy"] if role == EVADER else EVADER_STRATEGIES[args.evader or "greedy"]
+    from tag.mlp_ga import make_opponent
+    opponent = make_opponent(PURSUER, args.pursuer or 'greedy') if role == EVADER else make_opponent(EVADER, args.evader or 'greedy')
     out = args.out or DQN_PATHS[role]
 
     net = train(

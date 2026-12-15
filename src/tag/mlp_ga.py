@@ -7,6 +7,7 @@ from torch import nn
 from torch.nn.utils import parameters_to_vector, vector_to_parameters
 
 from tag.arena import EVADER, MOVES, OPPONENTS, PURSUER, TEAMMATES, WALLS, Arena
+from tag.dqn import DQNAgent, DQN_PATHS
 from tag.strategies import EVADER_STRATEGIES, PURSUER_STRATEGIES, legal_actions, random_strategy
 
 GA_PATH = "ga_pursuer.pt"
@@ -141,6 +142,12 @@ def train(
         vector_to_parameters(chromosome, net.parameters())
         # every MLP of the same generation plays the SAME maps (fair), maps change every generation
         pool = list((EVADER_STRATEGIES if learner == PURSUER else PURSUER_STRATEGIES).values()) if mixed else [opponent_strategy]
+        opponent_role = EVADER if learner == PURSUER else PURSUER
+        if mixed and Path(DQN_PATHS[opponent_role]).exists():
+            pool.append(DQNAgent(role=opponent_role))
+        ga_path = GA_EVADER_PATH if opponent_role == EVADER else GA_PATH
+        if mixed and Path(ga_path).exists():
+            pool.append(GAAgent(ga_path))
         return float(
             np.mean(
                 [play(net, learner, pool[(gen * games + g) % len(pool)], seed + gen * games + g, n_pursuers, max_steps, radius) for g in range(games)]
@@ -213,6 +220,8 @@ GAPursuer = GAAgent  # purana naam, taake purana code bhi chalta rahe
 
 def make_opponent(role, name: str):
     """Opponent ka naam -> strategy. "neuro" = pehle se trained GA-MLP us role ke liye."""
+    if name == "dqn":
+        return DQNAgent(role=role)
     if name == "neuro":
         return GAAgent(GA_EVADER_PATH if role == EVADER else GA_PATH)
     strategies = EVADER_STRATEGIES if role == EVADER else PURSUER_STRATEGIES
@@ -249,7 +258,7 @@ def main() -> None:
     net = train(
         learner,
         opponent,
-        EVADER_STRATEGIES[args.evader],
+        EVADER_STRATEGIES.get(args.evader),
         p_size=args.population,
         generations=args.generations,
         games=args.games,
