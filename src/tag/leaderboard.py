@@ -1,4 +1,5 @@
-import argparse
+﻿import argparse
+from time import perf_counter
 from pathlib import Path
 
 import numpy as np
@@ -43,7 +44,9 @@ def main() -> None:
     for i, pursuer in enumerate(pursuers.values()):
         for j, evader in enumerate(evaders.values()):
             strategies = {PURSUER: pursuer, EVADER: evader}
+            start = perf_counter()
             rates[i, j], steps[i, j] = evaluate(strategies, args.episodes, args.evaders, args.pursuers, args.seed, args.max_steps, args.radius)
+            print(f"{list(pursuers)[i]} vs {list(evaders)[j]}: {(perf_counter() - start) / args.episodes:.4f} seconds per episode")
 
     p_names, e_names = list(pursuers), list(evaders)
     out = [
@@ -67,3 +70,4 @@ def main() -> None:
     text = "\n".join(out)
     print(text)
     Path("results.md").write_text(text + "\n")
+
