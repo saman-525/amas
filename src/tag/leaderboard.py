@@ -1,4 +1,4 @@
-﻿import argparse
+import argparse
 from time import perf_counter
 from pathlib import Path
 
@@ -37,6 +37,12 @@ def main() -> None:
             pursuers["ga-mlp"] = GAAgent("ga_pursuer_trained.pt")
         if Path("ga_evader_trained.pt").exists():
             evaders["ga-mlp"] = GAAgent("ga_evader_trained.pt")
+
+    if args.radius == 3:
+        if Path('ga_pursuer_v2.pt').exists():
+            pursuers['ga-mlp-v2'] = GAAgent('ga_pursuer_v2.pt')
+        if Path('ga_evader_v2.pt').exists():
+            evaders['ga-mlp-v2'] = GAAgent('ga_evader_v2.pt')
 
     # same seed range for every cell (common random numbers), so cells are directly comparable
     rates = np.zeros((len(pursuers), len(evaders)))
