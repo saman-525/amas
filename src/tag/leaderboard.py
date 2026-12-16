@@ -4,7 +4,7 @@ from pathlib import Path
 
 import numpy as np
 
-from tag.arena import EVADER, PURSUER
+from tag.arena import EVADER, MAP, PURSUER
 from tag.dqn import DQNAgent, usable
 from tag.episode import evaluate
 from tag.mlp_ga import GAAgent
@@ -23,6 +23,7 @@ def main() -> None:
     parser.add_argument("-r", "--radius", type=int)
     parser.add_argument("-m", "--max-steps", type=int, default=200)
     parser.add_argument("-n", "--episodes", type=int, default=100)
+    parser.add_argument('--grid', type=Path)
     args = parser.parse_args()
 
     pursuers, evaders = dict(PURSUER_STRATEGIES), dict(EVADER_STRATEGIES)
@@ -51,7 +52,7 @@ def main() -> None:
         for j, evader in enumerate(evaders.values()):
             strategies = {PURSUER: pursuer, EVADER: evader}
             start = perf_counter()
-            rates[i, j], steps[i, j] = evaluate(strategies, args.episodes, args.evaders, args.pursuers, args.seed, args.max_steps, args.radius)
+            rates[i, j], steps[i, j] = evaluate(strategies, args.episodes, args.evaders, args.pursuers, args.seed, args.max_steps, args.radius, grid=args.grid.read_text() if args.grid else MAP)
             print(f"{list(pursuers)[i]} vs {list(evaders)[j]}: {(perf_counter() - start) / args.episodes:.4f} seconds per episode")
 
     p_names, e_names = list(pursuers), list(evaders)
